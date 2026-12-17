@@ -64,7 +64,9 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}
 th,td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
 th{font-size:12px;color:var(--ink2);font-weight:600;background:#fbfaf7}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;width:70px}
-td.mix{width:46%;min-width:160px}
+td.mix{width:42%;min-width:160px}
+.narrow .irow{grid-template-columns:minmax(120px,210px) 1fr 48px;gap:10px}
+@media(max-width:680px){.narrow .irow{grid-template-columns:1fr}}
 .mixbar{display:flex;height:14px;border-radius:3px;overflow:hidden;gap:1px}
 .mixbar i{display:block;height:100%}
 tbody tr:last-child td{border-bottom:none}
@@ -76,7 +78,6 @@ tbody tr:last-child td{border-bottom:none}
 <div class="wrap">
 <h1>BSB after-hours calls: who is calling and why</h1>
 <p class="lede">Calls the Bodyshop Booster AI assistant answered outside business hours at the Chicago pilot shops, Oct 20 to Dec 16, 2026.</p>
-<div class="tabs"><button class="tab on" data-tab="main">Who is calling and why</button><button class="tab" data-tab="length">Call length</button></div>
 
 <section id="main">
 <div class="tiles" id="tiles"></div>
@@ -95,31 +96,26 @@ tbody tr:last-child td{border-bottom:none}
 <div class="card" id="intents"></div>
 <div id="clusters"></div>
 
+<h2>How long calls last</h2>
+<p class="sub" id="lenlede"></p>
+<div class="tiles" id="lentiles"></div>
+<div class="grid2" style="margin-top:16px">
+  <div class="card"><h3>Calls by length</h3><div class="note">Calls with a recorded length.</div><div id="duration"></div></div>
+  <div class="card narrow"><h3>Median call length by reason group</h3><div class="note">Minutes and seconds.</div><div id="lenbygroup"></div></div>
+</div>
+
 <h2>Friction signals in the summaries</h2>
 <p class="sub">We counted these by keyword in the AI summaries, so the real numbers run higher. One call can show several signals.</p>
 <div class="friction" id="friction"></div>
 
 <h2>Volume by location</h2>
-<p class="sub">Each bar splits a location's calls by reason, in the colors used above.</p>
+<p class="sub">Each bar splits a location's calls by reason, in the colors used above. Min/day is the shop's total after-hours call time divided by the 58 days from Oct 20 to Dec 16.</p>
 <div class="twrap" id="loctable"></div>
 <div class="legend" id="loclegend"></div>
 
 <div class="foot" id="method"></div>
 </section>
 
-<section id="length" hidden>
-<p class="sub" id="lenlede"></p>
-<div class="tiles" id="lentiles"></div>
-<h2>How long calls last</h2>
-<div class="grid2">
-  <div class="card"><h3>Calls by length</h3><div class="note">All after-hours calls.</div><div id="duration"></div></div>
-  <div class="card"><h3>Calls and median length by time slot</h3><div class="note">The median changes little from slot to slot.</div><div id="slots"></div></div>
-</div>
-<div class="card" style="margin-top:16px"><h3>Median call length by reason group</h3><div id="lenbygroup"></div></div>
-<h2>Minutes per shop per day</h2>
-<p class="sub">We divided each shop's total after-hours call time by the 58 days from Oct 20 to Dec 16. Days with no calls count as zero.</p>
-<div class="card" id="shopmin"></div>
-</section>
 </div>
 <div class="tip" id="tip"></div>
 
@@ -195,10 +191,11 @@ D.clusters.forEach(c => {
 
 $('#friction').innerHTML = D.signals.map(r => tileHtml(r.calls, `<b>${esc(r.signal)}</b> · ${esc(r.share_display)} of calls`)).join('');
 
+const SM = Object.fromEntries(D.ah_shop_minutes.map(r => [r.location, r]));
 const t = el('table');
-t.innerHTML = `<thead><tr><th>Location</th><th class="n">Calls</th><th>Reason mix</th><th class="n">Share</th></tr></thead><tbody>` + D.m_locmix.map(L => {
+t.innerHTML = `<thead><tr><th>Location</th><th class="n">Calls</th><th>Reason mix</th><th class="n">Share</th><th class="n">Min/day</th></tr></thead><tbody>` + D.m_locmix.map(L => {
   const mix = D.clusters.map((c, i) => L['g' + i] ? `<i data-tip="${esc(c.cluster)}: ${L['g' + i]}" style="width:${100 * L['g' + i] / L.calls}%;background:${col(c.cluster)}"></i>` : '').join('');
-  return `<tr><td>${esc(L.location)}</td><td class="n">${L.calls}</td><td class="mix"><div class="mixbar">${mix}</div></td><td class="n">${esc(L.share_display)}</td></tr>`;
+  return `<tr><td>${esc(L.location)}</td><td class="n">${L.calls}</td><td class="mix"><div class="mixbar">${mix}</div></td><td class="n">${esc(L.share_display)}</td><td class="n">${esc((SM[L.location] || {}).min_per_day_display || '')}</td></tr>`;
 }).join('') + '</tbody>';
 $('#loctable').append(t);
 t.querySelectorAll('i[data-tip]').forEach(i => hover(i, i.getAttribute('data-tip')));
@@ -208,31 +205,15 @@ $('#method').innerHTML = `<p><b>Method.</b> We assigned each call one reason fro
 <p>The export's “In Working Hours” column marks ${S.flag_in_hours} of these calls as in hours. The column seems to use 9 AM to 6 PM, an hour late, so we ignored it.</p>
 <p>“Matched to a repair order” means the export lists an RO number for the call. The example calls are the AI's own summaries. We removed surnames, staff names, phone numbers and claim numbers.</p>`;
 
-// ---- call length tab
-$('#lenlede').textContent = `The same after-hours calls, measured by length. A typical call runs ${A.median}. The caller's reason changes the length more than the hour does. The Dec 17 export has no call lengths, so this tab covers the 791 calls through the morning of Dec 16.`;
+// ---- call length
+const NL = D.ah_duration.reduce((a, r) => a + r.calls, 0);
+$('#lenlede').textContent = `A typical call runs ${A.median}. The caller's reason changes the length more than the hour does. The latest export has no call lengths, so this section covers the ${NL} calls through the morning of Dec 16.`;
 $('#lentiles').innerHTML = [
-  [A.median, 'median call length (min:sec)'], [A.mean, 'average call length'], [A.p90, '9 in 10 calls end by this mark'], [A.longest, 'longest call'],
-  [A.under_30s_pct, 'of calls last under 30 seconds'], [A.over_3min_pct, 'of calls run three minutes or longer'], [A.talk_hours, 'hours of calls in total'], [A.shop_day_min, 'average minutes per shop per day'],
+  [A.mean, 'average call length (min:sec)'], [A.p90, '9 in 10 calls end by this mark'], [A.longest, 'longest call'], [A.shop_day_min, 'average minutes per shop per day'],
 ].map(x => tileHtml(x[0], esc(x[1]))).join('');
-let lenDrawn = false;
-function drawLength(){
-  if (lenDrawn) return; lenDrawn = true;
-  barChart($('#duration'), D.ah_duration.map(r => r.length), [{color:BLUE, v:D.ah_duration.map(r => r.calls)}], {labels:1});
-  const ms = Math.max(...D.ah_slots.map(r => r.calls));
-  rowBars($('#slots'), D.ah_slots.map(r => ({name:r.slot, color:BLUE, frac:r.calls / ms, big:String(r.calls), rest:` · ${r.share_display} · median ${r.median_display}`, tip:`${r.slot}: ${r.calls} calls (${r.share_display}), median ${r.median_display}`})));
-  const ml = Math.max(...D.ah_len.map(r => r.median_sec));
-  rowBars($('#lenbygroup'), D.ah_len.map(r => ({name:r.cluster, color:col(r.cluster), frac:r.median_sec / ml, big:r.median_display, rest:` · ${r.calls} calls`, tip:`${r.cluster}: median ${r.median_display} across ${r.calls} calls`})));
-  const mm = Math.max(...D.ah_shop_minutes.map(r => r.min_per_day));
-  rowBars($('#shopmin'), D.ah_shop_minutes.map(r => ({name:r.location, color:BLUE, frac:r.min_per_day / mm, big:r.min_per_day_display, rest:` min/day · ${r.calls_per_day_display} calls/day`, tip:`${r.location}: ${r.min_per_day_display} minutes a day, ${r.calls_per_day_display} calls a day (${r.total_min} minutes across ${r.calls} calls)`})));
-}
-function show(id){
-  ['main', 'length'].forEach(s => $('#' + s).hidden = s !== id);
-  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === id));
-  if (id === 'length') drawLength();
-  history.replaceState(null, '', id === 'main' ? location.pathname : '#' + id);
-}
-document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
-if (location.hash === '#length') show('length');
+barChart($('#duration'), D.ah_duration.map(r => r.length), [{color:BLUE, v:D.ah_duration.map(r => r.calls)}], {labels:1});
+const ml = Math.max(...D.ah_len.map(r => r.median_sec));
+rowBars($('#lenbygroup'), D.ah_len.map(r => ({name:r.cluster, color:col(r.cluster), frac:r.median_sec / ml, big:r.median_display, rest:'', tip:`${r.cluster}: median ${r.median_display} across ${r.calls} calls`})));
 </script>
 </body>
 </html>

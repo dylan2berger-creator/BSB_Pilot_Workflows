@@ -79,7 +79,6 @@ tbody tr:last-child td{border-bottom:none}
 <div class="tabs"><button class="tab on" data-tab="main">Who is calling and why</button><button class="tab" data-tab="length">Call length</button></div>
 
 <section id="main">
-<p class="meta" id="meta"></p>
 <div class="tiles" id="tiles"></div>
 
 <h2>When the calls come in</h2>
@@ -166,7 +165,6 @@ function rowBars(root, items){
 const tileHtml = (n, l) => `<div class="tile"><div class="num">${esc(n)}</div><div class="lab">${l}</div></div>`;
 
 // ---- main tab
-$('#meta').textContent = `Source: BSB call exports from Dec 3, Dec 16 and Dec 17, ${S.rows_export} rows through Dec 16 after we dropped 80 repeats. We left out ${S.test_removed} test calls, ${S.early_excluded} calls before Oct 20 and ${S.bh_excluded} calls during business hours (weekdays 8 AM–5 PM, Saturdays 8 AM–noon).`;
 $('#tiles').innerHTML = [
   [S.real_calls, 'calls the AI answered outside business hours'], [S.locations, 'locations'],
   [S.median_call, 'median call length (min:sec)'], [S.booking_links, 'booking links the AI texted to callers'],
